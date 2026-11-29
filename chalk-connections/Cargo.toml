@@ -1,0 +1,21 @@
+[package]
+name = "chalk-connections"
+version = "0.1.0"
+edition = "2021"
+description = "Shared OAuth connection engine for Chalk services: stored grants, coordinated refresh, and provider error classification."
+license.workspace = true
+publish = false
+
+[dependencies]
+async-trait = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# Only the error/response types and the token-response trait; requests go
+# through each service's own (SSRF-aware) HTTP client.
+oauth2 = { version = "4", default-features = false }
+serde_json = "1"
+tokio = { version = "1", features = ["time"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util", "sync"] }

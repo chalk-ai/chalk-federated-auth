@@ -1,16 +1,19 @@
 # chalk-federated-auth
 
-Rust crates for accepting Chalk-issued JWTs outside the Chalk API server:
+Rust crates shared by Chalk services that run outside the Chalk API server:
 
 - [`chalk-federated-auth`](chalk-federated-auth/): validates tokens from trusted issuers.
 - [`chalk-permission-claims`](chalk-permission-claims/): decodes a validated token's
   permission claims.
+- [`chalk-connections`](chalk-connections/): the OAuth connection engine for stored
+  grants to external providers.
 
 Depend on either through git; Cargo finds each crate by name:
 
 ```toml
 chalk-federated-auth = { git = "https://github.com/chalk-ai/chalk-federated-auth", branch = "main" }
 chalk-permission-claims = { git = "https://github.com/chalk-ai/chalk-federated-auth", branch = "main" }
+chalk-connections = { git = "https://github.com/chalk-ai/chalk-federated-auth", branch = "main" }
 ```
 
 ## chalk-federated-auth
@@ -163,6 +166,36 @@ unrestricted; only `AgentGrant::Unrestricted` is. Errors carry the reason codes 
 `chalk-permission-claims/testdata/jwt_v2`, which is generated alongside the token issuer and
 keeps this decoder in agreement with Chalk's Go, C++ and Python decoders. The corpus copy here is
 payload-only: no signed tokens and no keys.
+
+## chalk-connections
+
+The engine behind per-user OAuth connections, extracted from chalk-mcp-gateway's
+`src/auth/oauth.rs` so the gateway, standalone chalk-controller and chalk-router, and a
+future connection broker refresh and classify grants the same way.
+
+Storage and HTTP stay with each service. The engine reaches a stored grant through
+`GrantSlot` and a provider's token endpoint through `Refresher`, so a service keeps its
+own tables, write fences and egress policy.
+
+```rust
+use chalk_connections::{access_token, RefreshError};
+
+// `slot` is one stored grant (key + fence); `provider` resolves the OAuth client and
+// sends the refresh request through the service's own HTTP client.
+match access_token(&slot, &provider, rejected_token).await {
+    Ok(Some(token)) => { /* send token.token upstream */ }
+    Ok(None) => { /* not connected, or the grant was dead and is deleted: reconnect */ }
+    Err(RefreshError::Unavailable) => { /* retryable */ }
+    Err(e) => { /* see RefreshError */ }
+}
+```
+
+A grant is refreshed only while the caller holds its refresh lease, so concurrent
+callers across replicas spend a rotating refresh token once. Pass the token the upstream
+answered 401 to as `rejected`: the grant is refreshed only if it still holds that token.
+`token_response` classifies token-endpoint errors (dead grant, rejected client,
+transient), normalizes Slack's HTTP-200 `ok:false` errors, and builds a `Grant` from an
+`oauth2` token response.
 
 ## Development
 
