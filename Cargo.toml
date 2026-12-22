@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["chalk-federated-auth", "chalk-permission-claims"]
+members = ["chalk-connections", "chalk-federated-auth", "chalk-permission-claims"]
 
 [workspace.package]
 license = "Apache-2.0"
