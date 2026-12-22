@@ -124,7 +124,7 @@ fn kind_fields(kind: &str) -> KindFields {
     match kind {
         "user" => fields(true, true, false, false),
         "service-account" => fields(false, true, true, false),
-        "sandbox" | TENANT => fields(false, false, true, false),
+        "sandbox" | "workflow-worker" | TENANT => fields(false, false, true, false),
         "exchange" | "user-exchange" | "service-token-exchange" | "sandbox-exchange" => {
             fields(false, false, true, true)
         }
@@ -389,6 +389,23 @@ mod tests {
         let envs = decoded.env.expect("user tokens carry env grants");
         assert!(envs["env_a"].contains(PermissionIndex::new(3)));
         assert!(!envs.contains_key("env_b"));
+    }
+
+    #[test]
+    fn workflow_worker_decodes_agent_grants_in_both_formats() {
+        let table = PermissionTable::new([(3, "query.online")]).expect("valid table");
+        for claims in [
+            json!({"kind": "workflow-worker", "permissions": ["query.online"]}),
+            json!({"kind": "workflow-worker", "v": 2, "p": {"a": "CA"}}),
+        ] {
+            let decoded = table
+                .decode(claims.as_object().expect("object"))
+                .expect("decodes");
+            assert!(matches!(
+                decoded.agent,
+                Some(AgentGrant::Restricted(set)) if set.contains(PermissionIndex::new(3))
+            ));
+        }
     }
 
     #[test]
